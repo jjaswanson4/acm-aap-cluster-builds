@@ -10,6 +10,20 @@ namespaceResourcePolicy: "keep"
 
 baseDomain: basementinnovation.center
 
+# Secrets
+# createSecrets: "true" (default) renders the pull secret and the per-node BMC Secrets from
+# pullSecret.dockerconfigjson and nodes[].bmcCredentials below.
+# createSecrets: "false" keeps every secret out of the values (and out of Git / ArgoCD
+# Applications): create these in the cluster namespace BEFORE installing or syncing the chart:
+#   oc create namespace <namespace>
+#   oc create secret generic pull-secret -n <namespace> \
+#     --type=kubernetes.io/dockerconfigjson --from-file=.dockerconfigjson=pull-secret.json
+#   oc create secret generic <node.name>-bmc -n <namespace> \
+#     --from-literal=username=<bmc user> --from-literal=password=<bmc password>   # one per node
+# pullSecret and nodes[].bmcCredentials are then ignored. Either way, BMC credentials are never
+# rendered into Job specs.
+createSecrets: "true"
+
 pullSecret:
   dockerconfigjson: ''
 
@@ -258,6 +272,17 @@ nodes:
     bootMACAddress: "00:00:01:04:0c:e1"
     hostname: "snuc0.compact-acp.basementinnovation.center"
     role: "master"
+    # Root device: set ONE of rootDeviceHints, rootDeviceWWN or rootDeviceByPath.
+    # rootDeviceHints is passed through verbatim to BareMetalHost.spec.rootDeviceHints and takes
+    # precedence, e.g. {serialNumber: "CN0M88HHFCP004BD001F"} or {model: "Dell BOSS-N1"}. Use it
+    # when NVMe enumeration is unstable and the disk has no usable WWN.
+    # Supported keys: deviceName, hctl, model, vendor, serialNumber, minSizeGigabytes, wwn,
+    # wwnWithExtension, wwnVendorExtension, rotational (unknown keys fail the render).
+    # Enforcement: the auto-approve Job (autoApproveHosts: "true") matches each agent's disk
+    # inventory against its node's hints (rootDeviceWWN / rootDeviceByPath are treated as wwn /
+    # deviceName hints) and sets Agent.spec.installation_disk_id BEFORE approving. Exactly one
+    # disk must match or the Job fails and nothing is approved. With manual approval, set
+    # installation_disk_id on each Agent yourself before approving.
     rootDeviceWWN: "eui.00000000000000000026b768710ab495"
     network:
       interface: enp2s0

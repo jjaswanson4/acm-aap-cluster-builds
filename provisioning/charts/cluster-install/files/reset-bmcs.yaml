@@ -6,6 +6,49 @@
   vars:
     _bmc_hosts: "{{ lookup('env', 'BMC_HOSTS') | from_json }}"
   tasks:
+    # Hosts carrying credentialsSecret/credentialsNamespace (createSecrets: "false") get their
+    # username/password from the pre-created <node>-bmc Secret instead of the environment.
+    - name: Read BMC credentials from Secrets
+      kubernetes.core.k8s_info:
+        api_version: v1
+        kind: Secret
+        name: "{{ item.credentialsSecret }}"
+        namespace: "{{ item.credentialsNamespace }}"
+      loop: "{{ _bmc_hosts | selectattr('credentialsSecret', 'defined') | list }}"
+      loop_control:
+        label: "{{ item.name }}"
+      register: _bmc_secret_lookup
+      no_log: true
+
+    - name: Fail if a BMC credentials Secret is missing or incomplete
+      ansible.builtin.fail:
+        msg: >-
+          Secret {{ item.item.credentialsNamespace }}/{{ item.item.credentialsSecret }} for {{ item.item.name }}
+          must exist with keys 'username' and 'password' (createSecrets is "false").
+      when: >-
+        (item.resources | length == 0) or
+        ('username' not in item.resources[0].data) or ('password' not in item.resources[0].data)
+      loop: "{{ _bmc_secret_lookup.results | default([]) }}"
+      loop_control:
+        label: "{{ item.item.name }}"
+
+    - name: Merge Secret credentials into the host list
+      ansible.builtin.set_fact:
+        _bmc_hosts_resolved: >-
+          {{ (_bmc_hosts_resolved | default(_bmc_hosts | rejectattr('credentialsSecret', 'defined') | list))
+             + [item.item | combine({'username': item.resources[0].data.username | b64decode | trim,
+                                     'password': item.resources[0].data.password | b64decode | trim})] }}
+      loop: "{{ _bmc_secret_lookup.results | default([]) }}"
+      loop_control:
+        label: "{{ item.item.name }}"
+      no_log: true
+
+    - name: Use the resolved host list
+      ansible.builtin.set_fact:
+        _bmc_hosts: "{{ _bmc_hosts_resolved }}"
+      when: _bmc_hosts_resolved is defined
+      no_log: true
+
     - name: Discover Redfish manager endpoint
       ansible.builtin.uri:
         url: "https://{{ item.address }}/redfish/v1/Managers"

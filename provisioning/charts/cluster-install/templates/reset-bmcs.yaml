@@ -1,11 +1,105 @@
 {{- if and (include "cluster.hasBMC" .) (eq ($.Values.resetBMCs | default "false" | toString) "true") }}
 {{- $argocd := eq (.Values.deployMethod | default "helm" | toString) "argocd" }}
+{{- /* Pre-install hooks run before any chart resource exists, including the cluster namespace.
+     With plain helm the hook resources therefore live in the release namespace, which always exists.
+     ArgoCD (CreateNamespace=true) creates the target namespace before PreSync hooks run. */}}
+{{- $hookNs := ternary .Values.namespace .Release.Namespace $argocd }}
+{{- /* toString (not | default): a boolean false from --set must not fall back to the default */}}
+{{- $createSecrets := ne (toString .Values.createSecrets) "false" }}
+{{- /* BMC credentials for the hook never appear in the Job spec:
+     createSecrets=true  -> rendered into a hook-scoped Secret (the chart's own <node>-bmc Secrets
+                            do not exist yet when pre-install / PreSync hooks run)
+     createSecrets=false -> the playbook reads the pre-created <node>-bmc Secrets via the API */}}
+{{- $hosts := list }}
+{{- range .Values.nodes }}
+{{- if .bmcAddress }}
+{{- $h := dict "name" .name "address" (regexReplaceAll ".*https?://([^/]+)/.*" .bmcAddress "${1}") }}
+{{- if $createSecrets }}
+{{- $_ := set $h "username" .bmcCredentials.username }}
+{{- $_ := set $h "password" .bmcCredentials.password }}
+{{- else }}
+{{- $_ := set $h "credentialsSecret" (printf "%s-bmc" .name) }}
+{{- $_ := set $h "credentialsNamespace" $.Values.namespace }}
+{{- end }}
+{{- $hosts = append $hosts $h }}
+{{- end }}
+{{- end }}
+{{- if $createSecrets }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ .Values.clusterName }}-reset-bmcs-hosts
+  namespace: {{ $hookNs }}
+  annotations:
+{{- if $argocd }}
+    "argocd.argoproj.io/hook": PreSync
+    "argocd.argoproj.io/hook-delete-policy": BeforeHookCreation
+    "argocd.argoproj.io/sync-wave": "-5"
+{{- else }}
+    "helm.sh/hook": pre-install
+    "helm.sh/hook-weight": "-5"
+    "helm.sh/hook-delete-policy": before-hook-creation
+{{- end }}
+type: Opaque
+stringData:
+  bmc-hosts.json: {{ toJson $hosts | quote }}
+{{- else }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ .Values.clusterName }}-reset-bmcs-read-bmc-secrets
+  namespace: {{ .Values.namespace }}
+  annotations:
+{{- if $argocd }}
+    "argocd.argoproj.io/hook": PreSync
+    "argocd.argoproj.io/hook-delete-policy": BeforeHookCreation
+    "argocd.argoproj.io/sync-wave": "-5"
+{{- else }}
+    "helm.sh/hook": pre-install
+    "helm.sh/hook-weight": "-5"
+    "helm.sh/hook-delete-policy": before-hook-creation
+{{- end }}
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get"]
+    resourceNames:
+{{- range $hosts }}
+      - {{ .credentialsSecret | quote }}
+{{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Values.clusterName }}-reset-bmcs-read-bmc-secrets
+  namespace: {{ .Values.namespace }}
+  annotations:
+{{- if $argocd }}
+    "argocd.argoproj.io/hook": PreSync
+    "argocd.argoproj.io/hook-delete-policy": BeforeHookCreation
+    "argocd.argoproj.io/sync-wave": "-5"
+{{- else }}
+    "helm.sh/hook": pre-install
+    "helm.sh/hook-weight": "-5"
+    "helm.sh/hook-delete-policy": before-hook-creation
+{{- end }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ .Values.clusterName }}-reset-bmcs-read-bmc-secrets
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Values.clusterName }}-reset-bmcs
+    namespace: {{ $hookNs }}
+{{- end }}
 ---
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: {{ .Values.clusterName }}-reset-bmcs-playbook
-  namespace: {{ .Values.namespace }}
+  namespace: {{ $hookNs }}
   annotations:
 {{- if $argocd }}
     "argocd.argoproj.io/hook": PreSync
@@ -24,7 +118,7 @@ apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: {{ .Values.clusterName }}-reset-bmcs
-  namespace: {{ .Values.namespace }}
+  namespace: {{ $hookNs }}
   annotations:
 {{- if $argocd }}
     "argocd.argoproj.io/hook": PreSync
@@ -80,14 +174,14 @@ roleRef:
 subjects:
   - kind: ServiceAccount
     name: {{ .Values.clusterName }}-reset-bmcs
-    namespace: {{ .Values.namespace }}
+    namespace: {{ $hookNs }}
 {{- end }}
 ---
 apiVersion: batch/v1
 kind: Job
 metadata:
   name: {{ .Values.clusterName }}-reset-bmcs
-  namespace: {{ .Values.namespace }}
+  namespace: {{ $hookNs }}
   annotations:
 {{- if $argocd }}
     "argocd.argoproj.io/hook": PreSync
@@ -116,7 +210,14 @@ spec:
           imagePullPolicy: IfNotPresent
           env:
             - name: BMC_HOSTS
-              value: '[{{- range $i, $node := .Values.nodes }}{{- if $node.bmcAddress }}{{- if $i }},{{ end }}{"name":"{{ $node.name }}","address":"{{ regexReplaceAll ".*https?://([^/]+)/.*" $node.bmcAddress "${1}" }}","username":"{{ $node.bmcCredentials.username }}","password":"{{ $node.bmcCredentials.password }}"}{{- end }}{{- end }}]'
+{{- if $createSecrets }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.clusterName }}-reset-bmcs-hosts
+                  key: bmc-hosts.json
+{{- else }}
+              value: {{ toJson $hosts | quote }}
+{{- end }}
             - name: CLEAN_IRONIC_NODES
               value: {{ .Values.cleanIronicNodes | default "false" | toString | quote }}
             - name: REBOOT_BMCS

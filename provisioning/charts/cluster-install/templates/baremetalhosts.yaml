@@ -40,7 +40,9 @@ spec:
   bootMode: {{ .bootMode | default $.Values.baremetalHostBootMode | default "UEFI" }}
   online: {{ $.Values.baremetalHostOnline | default true }}
   rootDeviceHints:
-{{- if .rootDeviceWWN }}
+{{- if .rootDeviceHints }}
+{{ toYaml .rootDeviceHints | indent 4 }}
+{{- else if .rootDeviceWWN }}
     wwn: {{ .rootDeviceWWN }}
 {{- else if .rootDeviceByPath }}
     deviceName: {{ .rootDeviceByPath }}
