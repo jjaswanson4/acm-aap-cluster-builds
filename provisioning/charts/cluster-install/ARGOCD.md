@@ -41,6 +41,28 @@ Resources are created in order using ArgoCD sync waves:
 
 Between waves 2 and 3, Ironic/BMO automatically powers on nodes and mounts the discovery ISO. Agents boot and register with the hub.
 
+## Keeping Secrets Out of the Application (`createSecrets`)
+
+With the default `createSecrets: "true"`, the pull secret and BMC passwords sit in the Application's
+`valuesObject` (and in Git, if you store the Application there). Set `createSecrets: "false"` to keep
+the Application secret-free. Create the secrets by hand in the cluster namespace **before** the
+first sync:
+
+```bash
+oc create namespace <namespace>
+oc create secret generic pull-secret -n <namespace> \
+  --type=kubernetes.io/dockerconfigjson --from-file=.dockerconfigjson=pull-secret.json
+# one per node: <node.name>-bmc with keys username / password
+oc create secret generic <node.name>-bmc -n <namespace> \
+  --from-literal=username=<bmc user> --from-literal=password=<bmc password>
+```
+
+`pullSecret` and `nodes[].bmcCredentials` are then ignored and can be omitted. The reset-bmcs PreSync
+hook reads the `<node.name>-bmc` Secrets through a hook-scoped Role limited to those names.
+`configure-bmcs` and `configure-bmc-boot` already read them through the BareMetalHosts'
+`credentialsName`. Because the namespace already exists, `CreateNamespace=true` is a no-op, and the
+chart's Namespace object adopts it.
+
 ## Resource Policies
 
 Resources respect both Helm and ArgoCD resource policies:
