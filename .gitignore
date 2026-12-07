@@ -1,8 +1,7 @@
+# ── Local tooling, scratch and working files ─────────────────────────────────
 .venv
 ignore/
 tmp/
-*.iso
-*.tar.gz
 PROGRESS*
 bin/
 install/
@@ -13,3 +12,72 @@ collections/
 requirements.txt
 blog-post*
 hold.json
+setup-values.yaml
+
+# ── Secrets and credentials: never commit ─────────────────────────────────────
+# Real cluster values files carry the pull secret, BMC passwords and SSH keys. Keep real site values
+# out of this repo (or use createSecrets: "false" and create the Secrets by hand). Only placeholder
+# examples are tracked. Every YAML at the chart root is ignored except the chart's own files:
+provisioning/charts/cluster-install/*.yaml
+!provisioning/charts/cluster-install/Chart.yaml
+!provisioning/charts/cluster-install/values.yaml
+!provisioning/charts/cluster-install/values-example.yaml
+!provisioning/charts/cluster-install/argocd-application-example.yaml
+
+# Local value overrides anywhere
+*.local.yaml
+*.local.yml
+*-secret-values.yaml
+*-values.secret.yaml
+
+# Pull secrets / registry auth
+pull-secret*.json
+pull-secret*.txt
+*.dockerconfigjson
+auth.json
+.dockerconfigjson
+
+# Kubeconfigs and cluster admin credentials
+kubeconfig
+kubeconfig*
+*.kubeconfig
+kubeconfg
+*kubeadmin-password*
+
+# openshift-install / agent installer artifacts (embed pull secret and SSH key)
+install-config*.yaml
+agent-config*.yaml
+.openshift_install*
+auth/
+
+# SSH keys and other key material
+id_rsa*
+id_ed25519*
+id_ecdsa*
+id_dsa*
+*.pub
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.kdbx
+
+# Environment files and vault passwords
+.env
+.env.*
+*.env
+.vault_pass*
+vault-pass*
+vault_password*
+credentials.json
+*.credentials
+
+# ── Large or binary artifacts ─────────────────────────────────────────────────
+*.iso
+*.tar.gz
+*.tgz
+*.qcow2
+*.img
+*.raw
