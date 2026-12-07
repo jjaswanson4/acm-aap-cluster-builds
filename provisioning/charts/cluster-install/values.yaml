@@ -262,6 +262,13 @@ nodes:
     # rootDeviceHints is passed through verbatim to BareMetalHost.spec.rootDeviceHints and takes
     # precedence, e.g. {serialNumber: "CN0M88HHFCP004BD001F"} or {model: "Dell BOSS-N1"}. Use it
     # when NVMe enumeration is unstable and the disk has no usable WWN.
+    # Supported keys: deviceName, hctl, model, vendor, serialNumber, minSizeGigabytes, wwn,
+    # wwnWithExtension, wwnVendorExtension, rotational (unknown keys fail the render).
+    # Enforcement: the auto-approve Job (autoApproveHosts: "true") matches each agent's disk
+    # inventory against its node's hints (rootDeviceWWN / rootDeviceByPath are treated as wwn /
+    # deviceName hints) and sets Agent.spec.installation_disk_id BEFORE approving. Exactly one
+    # disk must match or the Job fails and nothing is approved. With manual approval, set
+    # installation_disk_id on each Agent yourself before approving.
     rootDeviceWWN: "eui.00000000000000000026b768710ab495"
     network:
       interface: enp2s0
