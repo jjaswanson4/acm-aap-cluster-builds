@@ -1,11 +1,15 @@
 {{- if and (include "cluster.hasBMC" .) (eq ($.Values.resetBMCs | default "false" | toString) "true") }}
 {{- $argocd := eq (.Values.deployMethod | default "helm" | toString) "argocd" }}
+{{- /* Pre-install hooks run before any chart resource exists, including the cluster namespace.
+     With plain helm the hook resources therefore live in the release namespace, which always exists.
+     ArgoCD (CreateNamespace=true) creates the target namespace before PreSync hooks run. */}}
+{{- $hookNs := ternary .Values.namespace .Release.Namespace $argocd }}
 ---
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: {{ .Values.clusterName }}-reset-bmcs-playbook
-  namespace: {{ .Values.namespace }}
+  namespace: {{ $hookNs }}
   annotations:
 {{- if $argocd }}
     "argocd.argoproj.io/hook": PreSync
@@ -24,7 +28,7 @@ apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: {{ .Values.clusterName }}-reset-bmcs
-  namespace: {{ .Values.namespace }}
+  namespace: {{ $hookNs }}
   annotations:
 {{- if $argocd }}
     "argocd.argoproj.io/hook": PreSync
@@ -80,14 +84,14 @@ roleRef:
 subjects:
   - kind: ServiceAccount
     name: {{ .Values.clusterName }}-reset-bmcs
-    namespace: {{ .Values.namespace }}
+    namespace: {{ $hookNs }}
 {{- end }}
 ---
 apiVersion: batch/v1
 kind: Job
 metadata:
   name: {{ .Values.clusterName }}-reset-bmcs
-  namespace: {{ .Values.namespace }}
+  namespace: {{ $hookNs }}
   annotations:
 {{- if $argocd }}
     "argocd.argoproj.io/hook": PreSync
