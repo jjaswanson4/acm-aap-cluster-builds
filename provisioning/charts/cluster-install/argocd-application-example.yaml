@@ -37,8 +37,8 @@ spec:
   destination:
     # Target cluster (in-cluster or named cluster)
     server: https://kubernetes.default.svc
-    # Note: The namespace will be created by the chart
-    # but you can specify it here for ArgoCD tracking
+    # MUST equal the chart's `namespace` value: with CreateNamespace=true ArgoCD creates this
+    # namespace before the reset-bmcs PreSync hook runs (the hook's resources live in it)
     namespace: compact-acp
 
   # Sync policy configuration
@@ -52,8 +52,9 @@ spec:
 
     # Sync options
     syncOptions:
-      # Create namespace if it doesn't exist (optional - chart creates it)
-      - CreateNamespace=false
+      # REQUIRED when resetBMCs: "true" - the reset-bmcs PreSync hook runs before the chart's own
+      # Namespace object (wave -5) exists, so ArgoCD must create the namespace first
+      - CreateNamespace=true
       # Respect the chart's resource policies
       - PruneLast=true
       # Respect sync waves for proper ordering

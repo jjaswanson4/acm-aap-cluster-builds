@@ -15,9 +15,14 @@ This is necessary because ArgoCD strips `helm.sh/hook`-annotated resources durin
 
 Resources are created in order using ArgoCD sync waves:
 
+> **The Application must set `CreateNamespace=true`, with `destination.namespace` equal to the
+> chart's `namespace` value.** The chart has no namespace-creating hook. The reset-bmcs PreSync hook
+> resources (`resetBMCs: "true"`) are created in the cluster namespace, and ArgoCD only creates that
+> namespace before PreSync hooks when `CreateNamespace=true`. The chart's own Namespace object (wave -5)
+> then adopts it.
+
 | Wave | Resources | Purpose |
 |------|-----------|---------|
-| PreSync (-10) | Namespace (reset-bmcs hook) | Created before sync when `resetBMCs: "true"` |
 | PreSync (-5) | ConfigMap, SA, RBAC (reset-bmcs hook) | Hook supporting resources |
 | PreSync (0) | Job (reset-bmcs hook) | BMC reset, media eject, Ironic cleanup |
 | -5 | Namespace | Created first during sync |
