@@ -258,6 +258,10 @@ nodes:
     bootMACAddress: "00:00:01:04:0c:e1"
     hostname: "snuc0.compact-acp.basementinnovation.center"
     role: "master"
+    # Root device: set ONE of rootDeviceHints, rootDeviceWWN or rootDeviceByPath.
+    # rootDeviceHints is passed through verbatim to BareMetalHost.spec.rootDeviceHints and takes
+    # precedence, e.g. {serialNumber: "CN0M88HHFCP004BD001F"} or {model: "Dell BOSS-N1"}. Use it
+    # when NVMe enumeration is unstable and the disk has no usable WWN.
     rootDeviceWWN: "eui.00000000000000000026b768710ab495"
     network:
       interface: enp2s0
